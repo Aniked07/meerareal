@@ -1,0 +1,30 @@
+name: Assemble MP4 from a finished render
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Number from the URL of the finished render run"
+        required: true
+jobs:
+  assemble:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install ffmpeg
+        run: sudo apt-get update -y && sudo apt-get install -y ffmpeg
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: frames
+          run-id: ${{ inputs.run_id }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+      - name: Build the MP4 (h264 crf 16 + AAC 320k, voice + sound effects)
+        run: |
+          D=$(dirname "$(find . -name remotion.config.ts -not -path './frames/*' | head -1)")
+          python3 "$D/src/engine/tools/assemble.py" frames "$D/final_audio.m4a" meera.mp4 4739
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meera-mp4
+          path: meera.mp4
