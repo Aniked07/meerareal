@@ -1,0 +1,51 @@
+name: Render Meera MP4 (1080x1920)
+on: workflow_dispatch
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: 22}
+      - name: Render this part of the frames
+        env:
+          VIDEO: 03_meera
+          PART: ${{ matrix.part }}
+        run: |
+          D=$(dirname "$(find . -name remotion.config.ts -not -path '*/node_modules/*' | head -1)")
+          echo "project folder: $D"
+          cd "$D"
+          npm install --no-audit --no-fund
+          npx remotion browser ensure
+          A=$((PART*237)); B=$((A+236)); if [ $B -gt 4738 ]; then B=4738; fi
+          mkdir -p "$GITHUB_WORKSPACE/frames"
+          if [ $A -gt 4738 ]; then echo "nothing to do"; exit 0; fi
+          npx remotion render src/index.ts Video "$GITHUB_WORKSPACE/frames" --sequence --image-format=jpeg --jpeg-quality=94 --concurrency=2 --gl=swangle --frames=$A-$B --log=error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frames-${{ matrix.part }}
+          path: frames
+          if-no-files-found: ignore
+  assemble:
+    needs: render
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-*
+          merge-multiple: true
+          path: frames
+      - name: Build the MP4 (h264 crf 16 + AAC 320k, voice + sound effects)
+        run: |
+          D=$(dirname "$(find . -name remotion.config.ts -not -path './frames/*' | head -1)")
+          python3 "$D/src/engine/tools/assemble.py" frames "$D/final_audio.m4a" meera.mp4 4739
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meera-mp4
+          path: meera.mp4
